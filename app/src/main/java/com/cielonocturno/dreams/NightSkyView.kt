@@ -754,8 +754,8 @@ class NightSkyView(
             balloonX = w * 0.22f
         }
         balloonX += 0.22f * density
-        if (balloonX > w + 38f * density) {
-            balloonX = -38f * density
+        if (balloonX > w + 56f * density) {
+            balloonX = -56f * density
         }
         val by = h * 0.20f + sin(t * 0.55f) * 8f * density
 
@@ -767,6 +767,7 @@ class NightSkyView(
 
         canvas.save()
         canvas.translate(balloonX, by)
+        canvas.scale(1.45f, 1.45f)
 
         // Complete balloon silhouette (envelope + tapered skirt) with full subtle outline
         val envR = 22f * density
