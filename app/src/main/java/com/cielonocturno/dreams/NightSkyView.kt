@@ -849,11 +849,11 @@ class NightSkyView(
             else -> "Normal"
         }
 
-        // Visible battery indicator centered on the balloon envelope
+        // Visible battery indicator centered inside the wide part of the balloon envelope
         val bw = 18f * density
         val bh = 9f * density
         val bx = -bw / 2f
-        val bTop = -14f * density
+        val bTop = -20f * density
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.1f * density
         paint.color = Color.argb(alpha, 203, 213, 225)
@@ -893,13 +893,13 @@ class NightSkyView(
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = 8.5f * density
         textPaint.color = Color.argb(alpha, 226, 232, 240)
-        canvas.drawText("$chargeIcon$pct%", 0f, 3.0f * density, textPaint)
-        var nextY = 10.5f * density
+        canvas.drawText("$chargeIcon$pct%", 0f, -2.5f * density, textPaint)
+        var nextY = 4.5f * density
         if (etaText.isNotEmpty()) {
             textPaint.textSize = 6.8f * density
             textPaint.color = Color.argb((alpha * 0.9f).toInt(), 203, 213, 225)
             canvas.drawText(etaText, 0f, nextY, textPaint)
-            nextY += 7.5f * density
+            nextY += 7.0f * density
         }
         if (chargeLabel.isNotEmpty()) {
             textPaint.textSize = 6.8f * density
