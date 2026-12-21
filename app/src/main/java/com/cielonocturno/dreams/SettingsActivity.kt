@@ -1,7 +1,13 @@
 package com.cielonocturno.dreams
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.Location
+import android.location.LocationManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -11,12 +17,22 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
+
+    private val locationRequestCode = 1001
+    private lateinit var prefs: NightSkyPreferences
+    private lateinit var latInput: EditText
+    private lateinit var lonInput: EditText
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = NightSkyPreferences(this)
+        prefs = NightSkyPreferences(this)
         val pad = (20 * resources.displayMetrics.density).toInt()
 
         val root = LinearLayout(this).apply {
@@ -94,13 +110,13 @@ class SettingsActivity : AppCompatActivity() {
         })
 
         addLabel("Coordenadas para clima (Open-Meteo)")
-        val latInput = EditText(this).apply {
+        latInput = EditText(this).apply {
             hint = "Latitud (ej. 19.4326)"
             setText(prefs.weatherLat)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
         }
-        val lonInput = EditText(this).apply {
+        lonInput = EditText(this).apply {
             hint = "Longitud (ej. -99.1332)"
             setText(prefs.weatherLon)
             setTextColor(Color.WHITE)
@@ -110,10 +126,16 @@ class SettingsActivity : AppCompatActivity() {
         root.addView(lonInput)
 
         root.addView(Button(this).apply {
+            text = "Usar mi ubicación actual"
+            setOnClickListener { requestOrFetchLocation() }
+        })
+
+        root.addView(Button(this).apply {
             text = "Guardar coordenadas"
             setOnClickListener {
                 prefs.weatherLat = latInput.text.toString()
                 prefs.weatherLon = lonInput.text.toString()
+                Toast.makeText(this@SettingsActivity, "Coordenadas guardadas", Toast.LENGTH_SHORT).show()
             }
         })
 
@@ -128,5 +150,78 @@ class SettingsActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
             addView(root)
         })
+    }
+
+    private fun requestOrFetchLocation() {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            fetchLastKnownLocation()
+        } else {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION),
+                locationRequestCode
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == locationRequestCode) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                fetchLastKnownLocation()
+            } else {
+                Toast.makeText(this, "Permiso de ubicación denegado", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fetchLastKnownLocation() {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            Toast.makeText(this, "Ubicación no disponible", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val providers = listOf(
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+            LocationManager.GPS_PROVIDER
+        )
+        var best: Location? = null
+        for (provider in providers) {
+            try {
+                val loc = lm.getLastKnownLocation(provider) ?: continue
+                if (best == null || loc.time > best.time) {
+                    best = loc
+                }
+            } catch (_: Exception) {
+                // Provider disabled or unavailable
+            }
+        }
+
+        if (best != null) {
+            val latStr = String.format(Locale.US, "%.4f", best.latitude)
+            val lonStr = String.format(Locale.US, "%.4f", best.longitude)
+            latInput.setText(latStr)
+            lonInput.setText(lonStr)
+            prefs.weatherLat = latStr
+            prefs.weatherLon = lonStr
+            Toast.makeText(this, "Ubicación actualizada: $latStr, $lonStr", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(
+                this,
+                "No se encontró ubicación reciente. Activa el GPS o escríbelas manualmente.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 }
