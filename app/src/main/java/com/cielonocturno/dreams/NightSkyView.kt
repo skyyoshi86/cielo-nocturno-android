@@ -872,10 +872,18 @@ class NightSkyView(
         }
         canvas.drawRect(bx + pad, bTop + pad, bx + pad + fillW, bTop + bh - pad, paint)
 
-        textPaint.textSize = 9.0f * density
+        val chargeIcon = when (chargeLabel) {
+            "USB" -> "🔌 "
+            "Lenta" -> "🐢 "
+            "Normal" -> "⚡ "
+            "Rápida" -> "⚡⚡ "
+            else -> ""
+        }
+
+        textPaint.textSize = 8.5f * density
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = Color.argb(alpha, 226, 232, 240)
-        canvas.drawText("$pct%", 0f, 5.5f * density, textPaint)
+        canvas.drawText("$chargeIcon$pct%", 0f, 5.5f * density, textPaint)
         if (chargeLabel.isNotEmpty()) {
             textPaint.textSize = 7.0f * density
             textPaint.color = Color.argb((alpha * 0.85f).toInt(), 203, 213, 225)
