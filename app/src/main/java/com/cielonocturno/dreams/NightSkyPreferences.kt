@@ -31,6 +31,10 @@ class NightSkyPreferences(context: Context) {
         get() = prefs.getBoolean("use_24h_clock", true)
         set(value) = prefs.edit().putBoolean("use_24h_clock", value).apply()
 
+    var showChargeTimeRemaining: Boolean
+        get() = prefs.getBoolean("show_charge_time_remaining", true)
+        set(value) = prefs.edit().putBoolean("show_charge_time_remaining", value).apply()
+
     var clockBrightnessPercent: Int
         get() = prefs.getInt("clock_brightness", 72)
         set(value) = prefs.edit().putInt("clock_brightness", value.coerceIn(25, 100)).apply()
