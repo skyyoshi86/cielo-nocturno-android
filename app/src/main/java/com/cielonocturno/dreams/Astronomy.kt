@@ -75,8 +75,25 @@ object Astronomy {
             else -> "Menguante"
         }
         val illum = (((1.0 - cos(phase * 2.0 * PI)) / 2.0) * 100.0).toInt().coerceIn(0, 100)
-        val monthIdx = Calendar.getInstance().get(Calendar.MONTH).coerceIn(0, 11)
-        return MoonPhaseInfo(phase, phaseName, illum, MONTHLY_MOON_NAMES[monthIdx])
+        val localNow = Calendar.getInstance()
+        val monthIdx = localNow.get(Calendar.MONTH).coerceIn(0, 11)
+        val year = localNow.get(Calendar.YEAR)
+
+        // Monthly Blue Moon: true when this cycle's full moon is the 2nd full moon in the same calendar month
+        val daysToFull = (0.5 - phase) * synodic
+        val prevFullCal = Calendar.getInstance().apply {
+            timeInMillis = localNow.timeInMillis + ((daysToFull - synodic) * 86_400_000.0).toLong()
+        }
+        val currFullCal = Calendar.getInstance().apply {
+            timeInMillis = localNow.timeInMillis + (daysToFull * 86_400_000.0).toLong()
+        }
+        val isBlueMoon = currFullCal.get(Calendar.YEAR) == year &&
+            currFullCal.get(Calendar.MONTH) == monthIdx &&
+            prevFullCal.get(Calendar.YEAR) == year &&
+            prevFullCal.get(Calendar.MONTH) == monthIdx
+
+        val monthlyName = if (isBlueMoon) "Luna Azul" else MONTHLY_MOON_NAMES[monthIdx]
+        return MoonPhaseInfo(phase, phaseName, illum, monthlyName)
     }
 
     private fun c(name: String, pts: List<Pair<Double, Double>>, lines: List<Pair<Int, Int>>) =
