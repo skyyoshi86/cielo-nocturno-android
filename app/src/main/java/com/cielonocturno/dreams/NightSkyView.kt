@@ -881,10 +881,19 @@ class NightSkyView(
             else -> ""
         }
 
-        textPaint.textSize = 8.5f * density
+        val etaSuffix = if (isCharging && prefs.showChargeTimeRemaining && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val remainingMs = bm?.computeChargeTimeRemaining() ?: -1L
+            if (remainingMs > 0L) {
+                val totalMin = ((remainingMs + 59_999L) / 60_000L).toInt()
+                if (totalMin >= 60) "/${totalMin / 60}h${totalMin % 60}m" else "/${totalMin}min"
+            } else ""
+        } else ""
+
+        textPaint.textSize = if (etaSuffix.isNotEmpty()) 7.0f * density else 8.5f * density
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = Color.argb(alpha, 226, 232, 240)
-        canvas.drawText("$chargeIcon$pct%", 0f, 5.5f * density, textPaint)
+        canvas.drawText("$chargeIcon$pct%$etaSuffix", 0f, 5.5f * density, textPaint)
         if (chargeLabel.isNotEmpty()) {
             textPaint.textSize = 7.0f * density
             textPaint.color = Color.argb((alpha * 0.85f).toInt(), 203, 213, 225)
