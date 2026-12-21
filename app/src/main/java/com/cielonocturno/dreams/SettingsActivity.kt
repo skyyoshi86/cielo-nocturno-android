@@ -59,6 +59,9 @@ class SettingsActivity : AppCompatActivity() {
         addToggle("Reloj en formato 24 horas", prefs.use24HourClock) {
             prefs.use24HourClock = it
         }
+        addToggle("Mostrar tiempo restante de carga", prefs.showChargeTimeRemaining) {
+            prefs.showChargeTimeRemaining = it
+        }
 
         val speedLabel = addLabel("Velocidad de rotación: ${prefs.rotationSpeed}")
         root.addView(SeekBar(this).apply {
