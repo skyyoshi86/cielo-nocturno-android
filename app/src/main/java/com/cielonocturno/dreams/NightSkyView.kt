@@ -755,10 +755,12 @@ class NightSkyView(
             balloonX = w * 0.22f
         }
         balloonX += 0.22f * density
-        if (balloonX > w + margin) {
-            balloonX = -margin
-        }
+        if (balloonX >= w) balloonX -= w
         val by = h * 0.20f + sin(t * 0.55f) * 8f * density
+
+        val positions = mutableListOf(balloonX)
+        if (balloonX + margin > w) positions.add(balloonX - w)
+        if (balloonX - margin < 0f) positions.add(balloonX + w)
 
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -766,8 +768,21 @@ class NightSkyView(
         val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else 100
         val alpha = (clockAlpha * 0.85f).toInt().coerceIn(55, 220)
 
+        for (bxPos in positions) {
+            drawSingleBalloon(canvas, bxPos, by, pct, alpha, intent)
+        }
+    }
+
+    private fun drawSingleBalloon(
+        canvas: Canvas,
+        bxPos: Float,
+        by: Float,
+        pct: Int,
+        alpha: Int,
+        intent: Intent?
+    ) {
         canvas.save()
-        canvas.translate(balloonX, by)
+        canvas.translate(bxPos, by)
         canvas.scale(1.45f, 1.45f)
 
         // Complete balloon silhouette (envelope + tapered skirt) with full subtle outline
