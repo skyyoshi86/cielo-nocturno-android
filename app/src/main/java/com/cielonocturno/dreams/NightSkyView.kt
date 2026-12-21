@@ -747,15 +747,16 @@ class NightSkyView(
         canvas.restore()
     }
 
-    private var balloonX = -1f
+    private var balloonX = Float.NaN
 
     private fun drawBatteryBalloon(canvas: Canvas, w: Float, h: Float, clockAlpha: Int) {
-        if (balloonX < -100f || balloonX > w + 100f) {
+        val margin = 38f * density * 1.45f
+        if (balloonX.isNaN()) {
             balloonX = w * 0.22f
         }
         balloonX += 0.22f * density
-        if (balloonX > w + 56f * density) {
-            balloonX = -56f * density
+        if (balloonX > w + margin) {
+            balloonX = -margin
         }
         val by = h * 0.20f + sin(t * 0.55f) * 8f * density
 
@@ -876,7 +877,7 @@ class NightSkyView(
             "USB" -> "🔌 "
             "Lenta" -> "🐢 "
             "Normal" -> "⚡ "
-            "Rápida" -> "⚡⚡ "
+            "Rápida" -> "🔥 "
             else -> ""
         }
 
