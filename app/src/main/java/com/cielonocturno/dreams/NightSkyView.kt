@@ -1,6 +1,8 @@
 package com.cielonocturno.dreams
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -10,8 +12,10 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.BatteryManager
 import android.view.View
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
@@ -97,7 +101,7 @@ class NightSkyView(
             color = starColors.random(),
             twinkleSpeed = 0.5f + Random.nextFloat() * 2.1f,
             twinkleOffset = Random.nextFloat() * (2f * PI.toFloat()),
-            baseAlpha = 0.25f + Random.nextFloat() * 0.65f
+            baseAlpha = 0.14f + Random.nextFloat() * 0.38f
         )
     }
 
@@ -307,20 +311,20 @@ class NightSkyView(
                 }
                 if (pts.all { it.first < -30f || it.first > w + 30f || it.second < -30f || it.second > h }) continue
                 if (showL) {
-                    paint.color = Color.argb(52, 148, 163, 184)
+                    paint.color = Color.argb(32, 148, 163, 184)
                     paint.strokeWidth = 0.8f * density
                     for ((i, j) in c.lines) {
                         canvas.drawLine(pts[i].first, pts[i].second, pts[j].first, pts[j].second, paint)
                     }
                 }
                 if (showC) {
-                    paint.color = Color.argb(215, 224, 242, 254)
+                    paint.color = Color.argb(105, 224, 242, 254)
                     for (p in pts) {
-                        canvas.drawCircle(p.first, p.second, 1.6f * density, paint)
+                        canvas.drawCircle(p.first, p.second, 1.3f * density, paint)
                     }
                 }
                 if (showN) {
-                    textPaint.color = Color.argb(95, 148, 163, 184)
+                    textPaint.color = Color.argb(65, 148, 163, 184)
                     canvas.drawText(c.name, pts[0].first + 5f * density, pts[0].second - 5f * density, textPaint)
                 }
             }
@@ -556,6 +560,9 @@ class NightSkyView(
             }
         }
 
+        // Soft aurora borealis along the low horizon to silhouette trees & cows
+        drawAurora(canvas, w, h)
+
         // Ground hill silhouette
         hillPath.reset()
         hillPath.moveTo(0f, h)
@@ -608,19 +615,26 @@ class NightSkyView(
             }
         }
 
-        // Giant Nightstand Clock + Weather + Moon Info
+        // Giant Nightstand Clock (shifts height every minute to prevent OLED burn-in)
         val clockAlpha = (prefs.clockBrightnessPercent * 2.55f).toInt().coerceIn(50, 255)
+        val nowCal = Calendar.getInstance()
+        val minute = nowCal.get(Calendar.MINUTE)
+        val heightFrac = 0.28f + ((minute * 37) % 100) / 100f * 0.34f
+        val centerY = h * heightFrac
+
         val pattern = if (prefs.use24HourClock) "HH:mm" else "h:mm"
-        val timeStr = SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
+        val timeStr = SimpleDateFormat(pattern, Locale.getDefault()).format(nowCal.time)
         clockPaint.textSize = (minOf(w, h) * 0.24f).coerceIn(52f * density, 128f * density)
         clockPaint.color = Color.argb(clockAlpha, 226, 232, 240)
         clockPaint.setShadowLayer(18f * density, 0f, 0f, Color.BLACK)
-        val centerY = h * 0.48f
         canvas.drawText(timeStr, w / 2f, centerY, clockPaint)
 
         metaPaint.color = Color.argb((clockAlpha * 0.85f).toInt().coerceIn(40, 220), 148, 163, 184)
         val metaLine = "$weatherText  ·  ${moonInfo.monthlyName}  ·  ${moonInfo.phaseName} (${moonInfo.illuminationPercent}%)"
         canvas.drawText(metaLine, w / 2f, centerY + 26f * density, metaPaint)
+
+        // Battery indicator on a slowly drifting black silhouette hot air balloon
+        drawBatteryBalloon(canvas, w, h, clockAlpha)
 
         if (running) {
             postInvalidateOnAnimation()
@@ -684,11 +698,198 @@ class NightSkyView(
         canvas.restore()
     }
 
+    private fun drawAurora(canvas: Canvas, w: Float, h: Float) {
+        val base = h - 38f * density
+        val maskTop = base - 76f * density
+        val maskPath = Path().apply {
+            moveTo(0f, h)
+            var x = 0f
+            while (x <= w + 12f * density) {
+                val wave = sin(x * 0.011f / density + t * 0.65f) * 14f * density +
+                    sin(x * 0.025f / density - t * 0.42f) * 7f * density
+                lineTo(x, maskTop + wave)
+                x += 12f * density
+            }
+            lineTo(w, h)
+            close()
+        }
+        canvas.save()
+        canvas.clipPath(maskPath)
+
+        val curtains = listOf(
+            Triple(0.42f, 0.014f, 0.0f to Color.rgb(52, 211, 153)),
+            Triple(0.34f, 0.009f, 2.3f to Color.rgb(16, 185, 129)),
+            Triple(0.28f, 0.011f, 4.1f to Color.rgb(99, 102, 241))
+        )
+        for ((wFrac, speed, phaseColor) in curtains) {
+            val (phase, baseColor) = phaseColor
+            val cx = w * (0.08f + 0.84f * ((sin(t * speed * 10f + phase) + 1f) * 0.5f))
+            val cy = (base - 26f * density) + sin(t * (speed * 19f) + phase * 1.7f) * 82f * density
+            val heightScale = 0.7f + 0.65f * ((sin(t * (speed * 23f) + phase) + 1f) * 0.5f)
+            val halfW = w * wFrac * 0.5f
+            val r = max(halfW, 85f * density) * heightScale
+            val red = Color.red(baseColor)
+            val green = Color.green(baseColor)
+            val blue = Color.blue(baseColor)
+            paint.shader = RadialGradient(
+                cx, cy, r,
+                intArrayOf(
+                    Color.argb(62, red, green, blue),
+                    Color.argb(28, red, green, blue),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(cx - r, maskTop - 24f * density, cx + r, base + 12f * density, paint)
+        }
+        paint.shader = null
+        canvas.restore()
+    }
+
+    private var balloonX = -1f
+
+    private fun drawBatteryBalloon(canvas: Canvas, w: Float, h: Float, clockAlpha: Int) {
+        if (balloonX < -100f || balloonX > w + 100f) {
+            balloonX = w * 0.22f
+        }
+        balloonX += 0.22f * density
+        if (balloonX > w + 38f * density) {
+            balloonX = -38f * density
+        }
+        val by = h * 0.20f + sin(t * 0.55f) * 8f * density
+
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else 100
+        val alpha = (clockAlpha * 0.85f).toInt().coerceIn(55, 220)
+
+        canvas.save()
+        canvas.translate(balloonX, by)
+
+        // Complete balloon silhouette (envelope + tapered skirt) with full subtle outline
+        val envR = 22f * density
+        val envPath = Path().apply {
+            addCircle(0f, -6f * density, envR, Path.Direction.CW)
+            moveTo(-envR * 0.72f, 8f * density)
+            lineTo(-7f * density, 22f * density)
+            lineTo(7f * density, 22f * density)
+            lineTo(envR * 0.72f, 8f * density)
+            close()
+        }
+        paint.style = Paint.Style.FILL
+        paint.color = Color.BLACK
+        canvas.drawPath(envPath, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.85f * density
+        paint.color = Color.argb(65, 148, 163, 184)
+        canvas.drawPath(envPath, paint)
+
+        // Ropes with subtle outline visibility
+        paint.strokeWidth = 1.0f * density
+        paint.color = Color.argb(80, 148, 163, 184)
+        canvas.drawLine(-6f * density, 22f * density, -4.5f * density, 29f * density, paint)
+        canvas.drawLine(6f * density, 22f * density, 4.5f * density, 29f * density, paint)
+
+        // Flickering burner flame + much smaller subtle warm glow
+        val flicker = 0.85f + 0.18f * sin(t * 14f) + 0.1f * sin(t * 23f)
+        val flameY = 25.5f * density
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            0f, flameY - 1f * density, 6.5f * density * flicker,
+            intArrayOf(
+                Color.argb((140 * flicker).toInt().coerceIn(50, 175), 251, 191, 36),
+                Color.argb((55 * flicker).toInt().coerceIn(20, 85), 249, 115, 22),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(0f, flameY - 1f * density, 6.5f * density * flicker, paint)
+        paint.shader = null
+
+        val flamePath = Path().apply {
+            moveTo(-2.0f * density, flameY + 1.2f * density)
+            quadTo(0f, flameY - 4.8f * density * flicker, 2.0f * density, flameY + 1.2f * density)
+            close()
+        }
+        paint.color = Color.parseColor("#FDBA74")
+        canvas.drawPath(flamePath, paint)
+        paint.color = Color.parseColor("#FEF3C7")
+        canvas.drawCircle(0f, flameY, 1.0f * density, paint)
+
+        // Basket (black fill + full subtle outline)
+        ovalRect.set(-5.5f * density, 29f * density, 5.5f * density, 36f * density)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.BLACK
+        canvas.drawRect(ovalRect, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.85f * density
+        paint.color = Color.argb(75, 148, 163, 184)
+        canvas.drawRect(ovalRect, paint)
+
+        // Charging type detection (USB / Lenta / Normal / Rápida)
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val maxCurrentUa = intent?.getIntExtra("max_charging_current", 0) ?: 0
+        val maxVoltageUv = intent?.getIntExtra("max_charging_voltage", 0) ?: 0
+        val powerW = if (maxCurrentUa > 0 && maxVoltageUv > 0) {
+            (maxCurrentUa.toLong() * maxVoltageUv.toLong()) / 1_000_000_000_000.0
+        } else 0.0
+
+        val chargeLabel = when {
+            !isCharging -> ""
+            plugged == BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+            powerW >= 15.0 || maxCurrentUa >= 2_500_000 -> "Rápida"
+            (powerW > 0.0 && powerW <= 6.0) || (maxCurrentUa in 1..1_000_000) -> "Lenta"
+            else -> "Normal"
+        }
+
+        // Visible battery indicator centered on the balloon envelope
+        val bw = 18f * density
+        val bh = 9f * density
+        val bx = -bw / 2f
+        val bTop = -14f * density
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.1f * density
+        paint.color = Color.argb(alpha, 203, 213, 225)
+        ovalRect.set(bx, bTop, bx + bw, bTop + bh)
+        canvas.drawRoundRect(ovalRect, 1.5f * density, 1.5f * density, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRect(bx + bw + 0.8f * density, bTop + 2.2f * density, bx + bw + 2.4f * density, bTop + bh - 2.2f * density, paint)
+
+        val pad = 1.6f * density
+        val fillW = ((bw - pad * 2f) * (pct / 100f)).coerceAtLeast(0f)
+        paint.color = when {
+            pct <= 20 -> Color.argb(alpha, 248, 113, 113)
+            chargeLabel == "Rápida" -> Color.argb(alpha, 56, 189, 248)
+            chargeLabel == "USB" -> Color.argb(alpha, 251, 191, 36)
+            chargeLabel == "Lenta" -> Color.argb(alpha, 251, 146, 60)
+            else -> Color.argb(alpha, 52, 211, 153)
+        }
+        canvas.drawRect(bx + pad, bTop + pad, bx + pad + fillW, bTop + bh - pad, paint)
+
+        textPaint.textSize = 9.0f * density
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = Color.argb(alpha, 226, 232, 240)
+        canvas.drawText("$pct%", 0f, 5.5f * density, textPaint)
+        if (chargeLabel.isNotEmpty()) {
+            textPaint.textSize = 7.0f * density
+            textPaint.color = Color.argb((alpha * 0.85f).toInt(), 203, 213, 225)
+            canvas.drawText(chargeLabel, 0f, 13.5f * density, textPaint)
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+
+        canvas.restore()
+    }
+
     private fun drawCow(canvas: Canvas, x: Float, y: Float, dir: Float, scale: Float, walking: Boolean) {
         canvas.save()
         canvas.translate(x, y)
         canvas.scale(dir * scale * density, scale * density)
-        paint.color = Color.parseColor("#010205")
+        paint.color = Color.BLACK
         canvas.drawRect(-7f, -7f, 7f, 0f, paint)
         canvas.drawRect(5f, -10f, 10f, -5f, paint)
         val step = if (walking) sin(t * 9f) * 1.6f else 0f
@@ -696,9 +897,6 @@ class NightSkyView(
         canvas.drawRect(-2f - step, -1f, 0f - step, 3f, paint)
         canvas.drawRect(3f + step, -1f, 5f + step, 3f, paint)
         canvas.drawRect(5f - step, -1f, 7f - step, 3f, paint)
-        paint.color = Color.argb(90, 203, 213, 225)
-        canvas.drawRect(-4f, -6f, 0f, -3f, paint)
-        canvas.drawRect(1f, -5f, 4f, -3f, paint)
         canvas.restore()
     }
 }
